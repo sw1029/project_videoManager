@@ -79,6 +79,30 @@ function mountGeneration() {
   <p id="product-generation-error" class="product-error" hidden></p></div>
   <div class="product-result-actions"><button type="button" id="product-review-optional" class="product-btn-subtle" disabled>검수·수정하기 (선택)</button><a id="product-download" class="product-btn-primary" hidden download="FRAME-video.mp4">MP4 다운로드</a></div>`;
   page.prepend(banner);
+  const monitor = document.createElement('section');
+  monitor.id = 'product-generation-monitor';
+  monitor.className = 'product-generation-monitor';
+  monitor.hidden = true;
+  monitor.setAttribute('aria-label', '영상 생성 작업 상태');
+  monitor.innerHTML = `<div class="product-monitor-heading">
+    <div><span id="product-monitor-state" class="product-monitor-state">대기 중</span>
+      <h3>영상 생성 진행 상황</h3>
+      <p id="product-monitor-detail">작업 정보를 불러오는 중입니다.</p></div>
+    <button type="button" id="product-monitor-refresh" class="product-btn-subtle">상태 새로고침</button>
+  </div>
+  <div id="product-monitor-meter" class="product-monitor-meter" role="progressbar" aria-label="영상 생성 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="product-monitor-fill"></div></div>
+  <div class="product-monitor-foot"><span id="product-monitor-count"></span><span id="product-monitor-updated">서버에서 상태를 조회합니다</span></div>
+  <ol id="product-monitor-stages" class="product-monitor-stages"></ol>`;
+  banner.after(monitor);
+  $('#product-monitor-refresh').addEventListener('click', async () => {
+    const id = model?.state?.version?.version_id;
+    if (!id || !model?.refreshVersion) return;
+    const b = $('#product-monitor-refresh');
+    b.disabled = true;
+    try { await model.refreshVersion(id, {silent:true}); }
+    catch (error) { model?.toast?.('상태 조회 실패: ' + error.message, 'error'); }
+    finally { b.disabled = false; }
+  });
   const review = $('#product-review-optional');
   review.textContent = '검수·수정';
   review.addEventListener('click', () => jump('review'));
@@ -150,6 +174,7 @@ export function updateProductWorkspace() {
   const error = $('#product-generation-error');
   const download = $('#product-download');
   const review = $('#product-review-optional');
+  renderGenerationMonitor(v);
   if (review) review.disabled = !v || !['COMPLETED','FAILED'].includes(v.state);
   updateCustomPredicateState();
   if (message) {
@@ -175,6 +200,72 @@ export function updateProductWorkspace() {
   }
 }
 
+
+// Server-reported status is authoritative. Never pretend that a timer is generation progress.
+function renderGenerationMonitor(v) {
+  const root = $('#product-generation-monitor');
+  if (!root) return;
+  const hasRequest = !!v && ['QUEUED','PROCESSING','COMPLETED','FAILED'].includes(v.state);
+  root.hidden = !hasRequest;
+  if (!hasRequest) return;
+
+  const names = {
+    QUEUED: '작업 대기', PROCESSING: '생성 중', COMPLETED: '생성 완료', FAILED: '생성 실패'
+  };
+  const stageNames = {
+    generate: '장면 영상 생성', assemble: '장면 연결',
+    track: '객체 추적', check: '품질 검수', checks: '품질 검수',
+    generation: '영상 생성', tracking: '객체 추적', assembly: '영상 조립'
+  };
+  const progress = v.progress || {};
+  const stages = Array.isArray(progress.stages) ? progress.stages : [];
+  const current = stages.find(s => s.status === 'PROCESSING' || s.status === 'IN_PROGRESS')
+    || stages.find(s => s.status === 'FAILED')
+    || stages.find(s => s.status === 'QUEUED')
+    || stages[stages.length - 1];
+  const total = Number(current?.total);
+  const done = Number(current?.done);
+  const hasCounts = Number.isFinite(total) && total > 0 && Number.isFinite(done);
+  const percentage = hasCounts ? Math.max(0, Math.min(100, Math.round(done / total * 100)))
+    : (v.state === 'COMPLETED' ? 100 : null);
+  const stateLabel = $('#product-monitor-state');
+  stateLabel.textContent = names[v.state] || v.state;
+  stateLabel.dataset.state = v.state;
+  const stage = progress.stage || current?.stage;
+  const stageLabel = stageNames[stage] || stage || '영상 처리';
+  const scene = current?.current ? ' · ' + current.current : '';
+  const elapsed = Number.isFinite(Number(progress.elapsed_ms)) && progress.elapsed_ms != null
+    ? ' · 경과 ' + Math.round(Number(progress.elapsed_ms) / 1000) + '초' : '';
+  $('#product-monitor-detail').textContent =
+    v.state === 'FAILED' ? '생성 작업이 실패했습니다. 위쪽의 오류 메시지를 확인하세요.'
+    : v.state === 'COMPLETED' ? '모든 서버 작업이 완료됐습니다.'
+    : stageLabel + scene + elapsed;
+  const meter = $('#product-monitor-meter');
+  meter.hidden = percentage === null || v.state === 'FAILED';
+  meter.setAttribute('aria-valuenow', String(percentage ?? 0));
+  $('#product-monitor-fill').style.width = (percentage ?? 0) + '%';
+  $('#product-monitor-count').textContent = hasCounts
+    ? `${Math.max(0, done)} / ${total}개 처리`
+    : v.state === 'QUEUED' ? '서버 작업 대기 중'
+    : v.state === 'COMPLETED' ? '완료'
+    : '서버에서 세부 진행률을 제공하지 않습니다';
+  $('#product-monitor-updated').textContent =
+    ['QUEUED','PROCESSING'].includes(v.state) ? '약 2.5초마다 자동으로 상태 확인' : '서버 최종 상태';
+  const list = $('#product-monitor-stages');
+  list.replaceChildren();
+  stages.forEach(s => {
+    const li = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = stageNames[s.stage] || s.stage || '작업';
+    const status = document.createElement('span');
+    const states = {DONE:'완료',COMPLETED:'완료',PROCESSING:'진행 중',IN_PROGRESS:'진행 중',FAILED:'실패',QUEUED:'대기',PENDING:'대기'};
+    status.textContent = states[s.status] || s.status || '대기';
+    const n = Number(s.total), d = Number(s.done);
+    if (Number.isFinite(n) && n > 0 && Number.isFinite(d)) status.textContent += ` · ${d}/${n}`;
+    li.append(title,status);
+    list.append(li);
+  });
+}
 
 // UI appearance is local-only. No backend setting or video output is affected.
 const APPEARANCE_KEY = 'frame-workspace-appearance-v2';
