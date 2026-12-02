@@ -2,7 +2,7 @@
 const $ = q => document.querySelector(q);
 const el = (tag, cls, text) => {const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=String(text);return n;};
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let ctx, activeVersion='', refreshToken=0, lastPlan=null, uploadedRefs=[];
+let ctx, activeVersion='', refreshToken=0, lastPlan=null, naturalPlan=null, uploadedRefs=[];
 let trackRecords=[], overlayVideo=null, overlayListener=null, previousState='';
 const api = (method,path,body) => ctx.api(method,path,body);
 const projectId = () => ctx?.state?.version?.project_id || ctx?.state?.project?.project_id;
@@ -124,7 +124,8 @@ export function syncBackendWorkspace(){
   if(draft)draft.hidden=!v;
   if(save)save.disabled=!canEditDraft();
   if(vid!==activeVersion){
-    activeVersion=vid;lastPlan=null;trackRecords=[];
+    activeVersion=vid;lastPlan=null;naturalPlan=null;trackRecords=[];
+    const naturalApply=$('#integration-natural-apply');if(naturalApply)naturalApply.disabled=true;
     if(editor)editor.value=v?.ir?JSON.stringify({schema_version:v.ir.schema_version||1,
       entities:(v.ir.entities||[]).map(e=>({entity_key:e.entity_key,kind:e.kind,description:e.description,display_name:e.display_name})),
       scenes:(v.ir.scenes||[]).map(s=>({scene_key:s.scene_key,planned_start_ms:s.planned_start_ms,planned_end_ms:s.planned_end_ms,description:s.description,entity_keys:s.entity_keys,requirements:(s.requirements||[]).map(r=>({entity_key:r.entity_key,related_entity_key:r.related_entity_key,predicate:r.predicate,expected_value:r.expected_value}))}))
@@ -222,19 +223,19 @@ export function showPlan(data){
 async function interpretNatural(){
   const request_text=$('#integration-natural-text')?.value.trim();if(!request_text)return ctx.toast('수정 내용을 입력하세요.','error');
   const id=versionId();if(!id)return ctx.toast('프로젝트를 먼저 여세요.','error');
-  $('#integration-natural-apply').disabled=true;lastPlan=null;
+  $('#integration-natural-apply').disabled=true;naturalPlan=null;
   try{
     const options={request_text,entity_key:ctx.state.selectedEntity||null,scope:ctx.state.scope,scene_keys:ctx.state.scope==='SCENES'?[ctx.state.selectedScene]:[],keep:ctx.revisionRequestKeep?.()||[]};
     const plan=await api('POST','/api/versions/'+encodeURIComponent(id)+'/revision-plans',options);
-    lastPlan=plan;showPlan(plan);
+    naturalPlan=plan;showPlan(plan);
     note($('#integration-natural-result'),`해석 결과: ${plan.revision_request?.entity_key||'장면'}.${plan.revision_request?.predicate||'?'} → ${plan.revision_request?.new_value||'?'} · 수정 장면 ${(plan.target_scene_keys||[]).join(', ')}`);
     $('#integration-natural-apply').disabled=!plan.revision_request;
   }catch(e){notifyError('자연어 요청 해석 실패',e);note($('#integration-natural-result'),e.message);}
 }
 async function applyNatural(){
-  if(!lastPlan?.revision_request)return;
+  if(!naturalPlan?.revision_request)return;
   if(!confirm('표시된 조건으로 새 수정 버전을 생성하겠습니까?'))return;
-  await executeRevision(lastPlan.revision_request);
+  await executeRevision(naturalPlan.revision_request);
 }
 async function sceneEdit(apply){
   const val=$('#integration-scene-value')?.value.trim(),predicate=$('#integration-scene-predicate')?.value;
