@@ -348,7 +348,7 @@ function mountInlineEditFields(page) {
   const input = document.createElement('input');
   input.id = 'product-custom-predicate';
   input.placeholder = '예: material, lighting, hairstyle';
-  input.maxLength = 100;
+  input.maxLength = 64;
   input.autocomplete = 'off';
   custom.append(input);
   select.closest('label')?.after(custom);
@@ -358,24 +358,7 @@ function mountInlineEditFields(page) {
     if (customPredicateSelected) input.focus();
   });
   custom.hidden = true;
-  const theme = document.createElement('label');
-  theme.className = 'product-edit-theme';
-  theme.textContent = '영상 전체 분위기 (향후 지원)';
-  const themeSelect = document.createElement('select');
-  themeSelect.id = 'product-edit-theme';
-  for (const [value, label] of [
-    ['keep','현재 영상 유지'], ['cinematic','시네마틱'], ['warm','따뜻한 감성'],
-    ['minimal','미니멀'], ['retro','레트로'], ['custom','직접 지정']
-  ]) themeSelect.add(new Option(label, value));
-  theme.append(themeSelect);
-  const note = document.createElement('small');
-  note.className = 'product-edit-theme-note';
-  note.textContent = '영상 테마 변경은 준비 중인 기능입니다. 선택 내용은 이 브라우저에만 보관되며 수정 영상에는 아직 적용되지 않습니다.';
-  request.append(theme, note);
-  const updateThemeKey = () => 'frame-edit-theme-v3:' + (model?.state?.version?.version_id || 'draft');
-  themeSelect.addEventListener('change', () => {
-    try { localStorage.setItem(updateThemeKey(), themeSelect.value); } catch (_) {/* storage unavailable */}
-  });
+  // Whole-scene mood/lighting/camera edits are now handled by the real scene-level API panel.
   const memo = $('#request-text');
   if (memo) {
     memo.placeholder = '예: 컵을 들 때 손동작을 자연스럽게, 화면 전체는 조금 더 따뜻한 느낌으로';
@@ -392,12 +375,4 @@ function updateCustomPredicateState() {
   if (!select.querySelector('option[value="__custom__"]')) select.add(new Option('직접 입력…', '__custom__'));
   if (customPredicateSelected) select.value = '__custom__';
   custom.closest('label').hidden = !customPredicateSelected;
-  const theme = $('#product-edit-theme');
-  if (theme) {
-    const key = 'frame-edit-theme-v3:' + (model?.state?.version?.version_id || 'draft');
-    if (theme.dataset.key !== key) {
-      theme.dataset.key = key;
-      try { theme.value = localStorage.getItem(key) || 'keep'; } catch (_) { theme.value = 'keep'; }
-    }
-  }
 }
