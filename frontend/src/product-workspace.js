@@ -1,4 +1,5 @@
 /** Product-first workspace for FRAME. UI only; existing API and state remain authoritative. */
+import { progressPercent } from './progress.js';
 let initialized = false;
 let model;
 const $ = selector => document.querySelector(selector);
@@ -219,15 +220,14 @@ function renderGenerationMonitor(v) {
   };
   const progress = v.progress || {};
   const stages = Array.isArray(progress.stages) ? progress.stages : [];
-  const current = stages.find(s => s.status === 'PROCESSING' || s.status === 'IN_PROGRESS')
+  const current = stages.find(s => s.status === 'RUNNING')
     || stages.find(s => s.status === 'FAILED')
     || stages.find(s => s.status === 'QUEUED')
     || stages[stages.length - 1];
   const total = Number(current?.total);
   const done = Number(current?.done);
   const hasCounts = Number.isFinite(total) && total > 0 && Number.isFinite(done);
-  const percentage = hasCounts ? Math.max(0, Math.min(100, Math.round(done / total * 100)))
-    : (v.state === 'COMPLETED' ? 100 : null);
+  const percentage = progressPercent(v);
   const stateLabel = $('#product-monitor-state');
   stateLabel.textContent = names[v.state] || v.state;
   stateLabel.dataset.state = v.state;
@@ -241,7 +241,7 @@ function renderGenerationMonitor(v) {
     : v.state === 'COMPLETED' ? '모든 서버 작업이 완료됐습니다.'
     : stageLabel + scene + elapsed;
   const meter = $('#product-monitor-meter');
-  meter.hidden = percentage === null || v.state === 'FAILED';
+  meter.hidden = v.state === 'FAILED';
   meter.setAttribute('aria-valuenow', String(percentage ?? 0));
   $('#product-monitor-fill').style.width = (percentage ?? 0) + '%';
   $('#product-monitor-count').textContent = hasCounts
@@ -258,7 +258,7 @@ function renderGenerationMonitor(v) {
     const title = document.createElement('strong');
     title.textContent = stageNames[s.stage] || s.stage || '작업';
     const status = document.createElement('span');
-    const states = {DONE:'완료',COMPLETED:'완료',PROCESSING:'진행 중',IN_PROGRESS:'진행 중',FAILED:'실패',QUEUED:'대기',PENDING:'대기'};
+    const states = {COMPLETED:'완료',RUNNING:'진행 중',FAILED:'실패'};
     status.textContent = states[s.status] || s.status || '대기';
     const n = Number(s.total), d = Number(s.done);
     if (Number.isFinite(n) && n > 0 && Number.isFinite(d)) status.textContent += ` · ${d}/${n}`;
