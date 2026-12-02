@@ -2,6 +2,7 @@ import './style.css';
 import { installUX, syncUX, recordUXProject } from './ux-enhancements.js';
 import { initSetup } from './setup.js';
 import { keepItems, keepPanelHtml, pruneKeep } from './keep.js';
+import { uploadReferences, creationIR } from './backend-workspace.js';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -82,7 +83,7 @@ function mainMarkup(){return `
  <footer>FRAME · AI 숏폼 선택적 편집 · 현재 시스템의 실제 기능과 디자인 예시는 구분해서 표시됩니다. · OpenAI API 키는 브라우저에 저장하지 않고 이 기기의 서버 메모리에만 둡니다.</footer>
 </main><div id="notice" class="notice" hidden role="status"></div><dialog id="guide-modal"><h2>FRAME 사용 가이드</h2><p>① 아래의 새 프로젝트 영역에서 요구사항을 입력합니다.</p><p>② 구조화 결과와 장면을 확인한 다음 생성 요청을 진행합니다.</p><p>③ 수정할 객체·속성·새 값을 선택하면 원본을 보존한 새 버전을 만듭니다.</p><p>④ Fake 생성기에서는 영상 대신 JSON 결과가 만들어집니다. 실제 영상은 연결된 모델이 있어야 표시됩니다.</p><button id="close-guide" class="primary">확인</button></dialog>`;}
 $('#app').innerHTML=mainMarkup();
-installUX({state,api,refreshVersion,openVersion,revisionRequest,run,toast});
+installUX({state,api,refreshVersion,openVersion,revisionRequest,revisionRequestKeep:()=>keepItems(state.keep),run,toast});
 function setInputMode(){const mode=state.health?.structuring_input;$('#input-mode').textContent=mode==='natural_language'?'자연어 분석 모드':mode==='dsl'?'DSL 형식 입력 모드':'서버 미연결 · DSL 예시';$('#prompt-input').value=mode==='natural_language'?DEMO_NL:DEMO_DSL;$('#duration-input').value=mode==='natural_language'?'12':'8';}
 function selectEntity(key){state.selectedEntity=key;state.tracks=null;render();loadTracks().catch(()=>{});}
 function render(){
@@ -166,16 +167,18 @@ async function openVersion(id){resetVersionView();await refreshVersion(id);loadT
 // 수정 버전 만들기와 수정 계획 미리보기가 함께 쓰는 요청 본문 (CreateRevisionIn · RevisionPlanIn)
 function revisionRequest(){
   const v=state.version;if(!v)throw new Error('먼저 프로젝트를 생성해 주세요.');
-  const predicate=$('#predicate-select').value,new_value=$('#new-value').value.trim(),entity_key=state.selectedEntity;
+  const predicate=$('#predicate-select').value==='__custom__'?($('#product-custom-predicate')?.value.trim()||''):$('#predicate-select').value,new_value=$('#new-value').value.trim(),entity_key=state.selectedEntity;
   if(!entity_key||!predicate||!new_value)throw new Error('수정 대상, 속성, 새 값을 모두 입력하세요.');
   const scope=state.scope,scene_keys=scope==='SCENES'?[state.selectedScene]:[];
   if(scope==='SCENES'&&!state.selectedScene)throw new Error('수정할 장면을 선택해 주세요.');
   return {entity_key,predicate,new_value,scope,scene_keys,keep:keepItems(state.keep),request_text:$('#request-text').value.trim()||null};
 }
 $('#create-form').addEventListener('submit',e=>{e.preventDefault();run(async()=>{
-  const title=$('#title-input').value.trim(),prompt=$('#prompt-input').value.trim();if(!title||!prompt)throw new Error('제목과 요구사항을 입력하세요.');
+  const title=$('#title-input').value.trim(),prompt=$('#prompt-input').value.trim(),ir=creationIR();if(!title||(!prompt&&!ir))throw new Error('제목과 영상 요구사항 또는 IR을 입력하세요.');
   stopPoll();resetVersionView();state.parent=null;state.selectedEntity='';state.selectedScene='';
-  const created=await api('POST','/api/projects',{title,prompt,target_duration_ms:Math.round(Number($('#duration-input').value)*1000)||undefined,reference_images:[]});
+  const reference_images=await uploadReferences();
+  const payload=ir?{title,ir,reference_images}:{title,prompt,target_duration_ms:Math.round(Number($('#duration-input').value)*1000)||undefined,reference_images};
+  const created=await api('POST','/api/projects',payload);
   recordUXProject({project_id:created.project_id,title,version_id:created.version_id});
   state.project=created;state.version=null;await refreshVersion(created.version_id,{silent:true});toast('프로젝트가 접수됐습니다. 구조화가 진행 중이면 상태가 자동 갱신됩니다.');
 });});
@@ -198,4 +201,4 @@ $('.view-toggle').addEventListener('click',e=>{const b=e.target.closest('[data-v
 $('#guide-btn').addEventListener('click',()=>$('#guide-modal').showModal());
 $('#close-guide').addEventListener('click',()=>$('#guide-modal').close());
 $('#project-action').addEventListener('click',()=>$('#project-tools').scrollIntoView({behavior:'smooth'}));
-(async()=>{setInputMode();try{state.health=await api('GET','/health');$('#connection').innerHTML=ico('check',15)+' API 연결됨 · '+esc(state.health.adapters?.generator||'');$('#connection').classList.add('connected');setInputMode();await initSetup({health:state.health,api,notify:toast,escape:esc});}catch{$('#connection').innerHTML=ico('alert',15)+' API 미연결';$('#connection').classList.add('disconnected');}render();})();
+(async()=>{setInputMode();try{state.health=await api('GET','/health');$('#connection').innerHTML=ico('check',15)+' API 연결됨 · '+esc(state.health.adapters?.generator||'');$('#connection').classList.add('connected');setInputMode();await initSetup({health:state.health,api,notify:toast,escape:esc});window.dispatchEvent(new Event('frame:presets-ready'));}catch{$('#connection').innerHTML=ico('alert',15)+' API 미연결';$('#connection').classList.add('disconnected');}render();})();
