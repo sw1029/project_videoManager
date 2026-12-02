@@ -62,9 +62,15 @@ function insertPanels(){
     natural.after(scene);
     $('#integration-scene-plan').addEventListener('click',()=>sceneEdit(false));
     $('#integration-scene-apply').addEventListener('click',()=>sceneEdit(true));
+    const repair=section('실패한 요구조건 다시 맞추기','선택한 객체의 현재 요구조건은 바꾸지 않고, 조건을 어긴 장면만 다시 생성·검수합니다.','integration-repair');
+    repair.id='integration-repair';
+    repair.innerHTML+='<div class="integration-actions"><button id="integration-repair-plan" type="button">재검수 계획 확인</button><button id="integration-repair-run" type="button">재수정 버전 만들기</button></div><small>사용 중인 영상 생성·검수 모델에 따라 결과가 달라질 수 있습니다.</small>';
+    scene.after(repair);
+    $('#integration-repair-plan').addEventListener('click',()=>repairCondition(false));
+    $('#integration-repair-run').addEventListener('click',()=>repairCondition(true));
     const comparison=section('장면별 원본·수정 비교','어떤 장면을 재사용했고 새로 만들었는지 비교합니다.','integration-comparison');
     comparison.id='integration-comparison';comparison.innerHTML+='<div id="integration-comparison-data">수정 버전을 열면 비교 결과가 표시됩니다.</div>';
-    scene.after(comparison);
+    repair.after(comparison);
     const track=section('영상 위 객체 위치','실제 추적 박스가 있을 경우 재생 중 선택된 객체의 위치를 표시합니다.','integration-track');
     track.id='integration-track';track.innerHTML+='<small id="integration-track-help">추적 결과 조회 전</small>';comparison.after(track);
   }
@@ -75,6 +81,18 @@ function insertPanels(){
     const v=data?.predicates||data?.items||[];
     hints.textContent='서버 속성 사전: '+(Array.isArray(v)?v.length:0)+'개 · 목록에 없으면 직접 입력을 사용하세요.';
     props.closest('label')?.append(hints);
+    if(Array.isArray(v)){
+      let choices=$('#integration-predicate-choices');
+      if(!choices){choices=el('datalist');choices.id='integration-predicate-choices';document.body.append(choices);}
+      choices.replaceChildren();
+      for(const p of v){const opt=el('option');opt.value=p.name;opt.label=p.name+' · '+(p.description||p.value_kind||'');choices.append(opt);}
+      const custom=$('#product-custom-predicate');if(custom)custom.setAttribute('list','integration-predicate-choices');
+      const scene=$('#integration-scene-predicate');
+      if(scene){
+        const names=new Set(Array.from(scene.options).map(o=>o.value));
+        for(const p of v){if(names.has(p.name))continue;const opt=el('option','',p.name+' · '+(p.description||p.value_kind||''));opt.value=p.name;scene.append(opt);}
+      }
+    }
   }).catch(()=>{});
 }
 export async function uploadReferences(){
@@ -223,6 +241,21 @@ async function sceneEdit(apply){
   if(!val||!predicate)return ctx.toast('장면 속성과 변경할 값을 입력하세요.','error');
   const all=$('#integration-scene-all').checked;
   const body={entity_key:null,predicate,new_value:val,scope:all?'ALL_APPEARANCES':'SCENES',scene_keys:all?[]:[ctx.state.selectedScene],keep:ctx.revisionRequestKeep?.()||[]};
+  if(!apply)await previewPlan(body);else await executeRevision(body);
+}
+async function repairCondition(apply){
+  const v=ctx?.state?.version,entity=ctx?.state?.selectedEntity;
+  if(!v||!entity)return ctx.toast('재검수할 프로젝트와 객체를 먼저 선택하세요.','error');
+  const select=$('#predicate-select');
+  const predicate=select?.value==='__custom__' ? $('#product-custom-predicate')?.value.trim() : select?.value;
+  const scenes=v.ir?.scenes||[];
+  const selected=scenes.find(x=>x.scene_key===ctx.state.selectedScene);
+  const match=(selected?.requirements||[]).find(r=>r.entity_key===entity&&r.predicate===predicate)
+    ||scenes.flatMap(x=>x.requirements||[]).find(r=>r.entity_key===entity&&r.predicate===predicate);
+  if(!match)return ctx.toast('기존 요구조건이 있는 속성만 재검수할 수 있습니다.','error');
+  const body={entity_key:entity,predicate,new_value:match.expected_value,kind:'REPAIR',
+    scope:ctx.state.scope,scene_keys:ctx.state.scope==='SCENES'?[ctx.state.selectedScene]:[],
+    keep:ctx.revisionRequestKeep?.()||[]};
   if(!apply)await previewPlan(body);else await executeRevision(body);
 }
 async function executeRevision(body){
