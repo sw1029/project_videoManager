@@ -3,7 +3,7 @@ const $ = q => document.querySelector(q);
 const el = (tag, cls, text) => {const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=String(text);return n;};
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let ctx, activeVersion='', refreshToken=0, lastPlan=null, uploadedRefs=[];
-let trackRecords=[], overlayVideo=null, overlayListener=null, pendingDashboard=false;
+let trackRecords=[], overlayVideo=null, overlayListener=null, previousState='';
 const api = (method,path,body) => ctx.api(method,path,body);
 const projectId = () => ctx?.state?.version?.project_id || ctx?.state?.project?.project_id;
 const versionId = () => ctx?.state?.version?.version_id;
@@ -24,6 +24,8 @@ function insertPanels(){
     const ir=section('구조화 데이터로 시작하기','자연어 대신 JSON 형식의 장면·객체 데이터를 직접 입력할 수 있습니다.','integration-ir-create');
     ir.innerHTML+='<details><summary>IR JSON 직접 입력 (고급)</summary><textarea id="integration-ir-input" rows="7" spellcheck="false" placeholder=\'{ "schema_version": 1, "entities": [], "scenes": [] }\'></textarea><p>값이 있으면 자연어 대신 JSON을 사용합니다. 서버에서 조건 검증·보정을 수행합니다.</p></details>';
     form?.append(ir);
+    const irInput=$('#integration-ir-input'),prompt=$('#prompt-input');
+    irInput?.addEventListener('input',()=>{if(prompt)prompt.required=!irInput.value.trim();});
   }
   const generation=$('#ux-page-generation');
   if(generation&&!$('#integration-draft')) {
@@ -109,7 +111,11 @@ export function syncBackendWorkspace(){
       entities:(v.ir.entities||[]).map(e=>({entity_key:e.entity_key,kind:e.kind,description:e.description,display_name:e.display_name})),
       scenes:(v.ir.scenes||[]).map(s=>({scene_key:s.scene_key,planned_start_ms:s.planned_start_ms,planned_end_ms:s.planned_end_ms,description:s.description,entity_keys:s.entity_keys,requirements:(s.requirements||[]).map(r=>({entity_key:r.entity_key,related_entity_key:r.related_entity_key,predicate:r.predicate,expected_value:r.expected_value}))}))
     },null,2):'';
+    previousState=v?.state||'';
     loadVersionData(vid,projectId());
+  }else if(vid && previousState!==v.state){
+    previousState=v.state;
+    if(['COMPLETED','FAILED'].includes(v.state))loadVersionData(vid,projectId());
   }
   renderClipProduction(v);
   updateTrackingOverlay();
@@ -229,7 +235,7 @@ async function executeRevision(body){
   }catch(e){notifyError('수정 버전 생성 실패',e);}
 }
 function updateTrackingOverlay(){
-  const review=$('#ux-page-review'),viewer=review?.querySelector('#video-grid video');
+  const review=$('#ux-page-review'),videos=review?.querySelectorAll('#video-grid video'),viewer=videos?.[videos.length-1]||null;
   if(overlayVideo&&overlayVideo!==viewer&&overlayListener){overlayVideo.removeEventListener('timeupdate',overlayListener);overlayVideo.removeEventListener('seeked',overlayListener);}
   overlayVideo=viewer;
   if(!viewer)return;
