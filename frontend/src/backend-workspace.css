@@ -1,0 +1,38 @@
+/* Real backend controls; inherits FRAME product appearance. */
+.integration-panel{max-width:1120px;margin:22px 0;padding:22px;border:1px solid var(--product-border,#dbe7e0);background:#fff;border-radius:15px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box}
+.integration-panel[hidden]{display:none!important}
+.integration-panel h3{font-size:17px;margin:0;letter-spacing:-.025em;color:var(--product-ink,#183329)}
+.integration-panel>p{margin:0;color:#61776b;font-size:13px;line-height:1.65}
+.integration-panel label{display:flex;flex-direction:column;gap:8px;font-size:13px;font-weight:650;color:var(--product-ink,#183329)}
+.integration-panel label:has(input[type=checkbox]){flex-direction:row;align-items:center}
+.integration-panel textarea,.integration-panel input:not([type=checkbox]),.integration-panel select{width:100%;box-sizing:border-box;max-width:100%;min-height:42px;border-radius:8px;background:#fff;color:#152b21;border:1px solid #cadbd1;padding:10px 12px;font:inherit;font-size:13px}
+.integration-panel textarea{resize:vertical;min-height:110px;font-family:ui-monospace,monospace}
+.integration-panel input[type=file]{border:1px dashed #85baa2;padding:16px;background:#f5faf6}
+.integration-panel details{width:100%}
+.integration-panel summary{cursor:pointer;font-size:13px;font-weight:700}
+.integration-panel details>textarea{margin-top:12px}
+.integration-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.integration-panel button,.integration-actions button{padding:10px 15px;border:1px solid #b9d6c6;border-radius:8px;color:#176047;background:#f7fbf9;cursor:pointer;font-size:13px;font-weight:700;max-width:100%}
+.integration-panel button:hover,.integration-actions button:hover{background:#e3f5ed}
+.integration-panel button:disabled{opacity:.5;cursor:not-allowed}
+.integration-detail{display:flex;gap:10px;justify-content:space-between;align-items:center;border-bottom:1px solid #e8efe9;padding:10px 2px;font-size:13px}
+.integration-detail strong{font-size:13px}
+.integration-detail span{font-variant-numeric:tabular-nums}
+.integration-version{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;margin:6px 0;text-align:left;overflow-wrap:anywhere}
+.integration-version.current{box-shadow:inset 3px 0 #14996a;background:#dff4e9!important}
+.integration-version small{color:#5a7667;font-size:11px}
+.integration-scene-card{border:1px solid #e0e9e3;border-radius:10px;padding:13px;margin:8px 0;background:#fafcfb;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
+.integration-scene-card strong{font-size:13px}
+.integration-scene-card p,.integration-scene-card small{font-size:12px;color:#657b6e;margin:0}
+.integration-error{color:#b03b43!important}
+.integration-clips{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.integration-clip video{display:block;width:100%;max-height:240px;background:#151b18;border-radius:8px;margin-top:7px;object-fit:contain}
+.integration-bbox{position:absolute;z-index:3;outline:3px solid #ffb020;box-shadow:0 0 0 1px #301b03;pointer-events:none;border-radius:2px;box-sizing:border-box}
+.integration-bbox[hidden]{display:none!important}
+#integration-references,#integration-ir-create{margin:0;padding:16px}
+#integration-ref-info,#integration-draft-info,#integration-natural-result{font-size:12px;color:#496f5b;overflow-wrap:anywhere}
+#integration-production{margin-top:20px}
+#ux-page-review .integration-panel{width:100%}
+#ux-page-requirements #create-form .integration-panel textarea{min-height:130px!important}
+#ux-page-generation .integration-panel textarea{min-height:260px!important}
+@media(max-width:720px){.integration-panel{padding:16px}.integration-clips{grid-template-columns:1fr}}

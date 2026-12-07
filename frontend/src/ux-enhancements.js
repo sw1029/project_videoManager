@@ -1,6 +1,10 @@
 /** FRAME UX upgrade. No API tokens in browser storage. Backend remains source of truth. */
 import './ux-enhancements.css';
 import { describeStage, progressPercent } from './progress.js';
+import './product-workspace.css';
+import './backend-workspace.css';
+import { setupProductWorkspace, updateProductWorkspace } from './product-workspace.js';
+import { initBackendWorkspace, syncBackendWorkspace, showPlan } from './backend-workspace.js';
 const $ = s => document.querySelector(s);
 const escapeHTML = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let ctx;
@@ -145,7 +149,8 @@ export function syncUX(){if(!ctx||!$('#ux-progress-label'))return;const v=ctx.st
     list.innerHTML=rows.map((r,i)=>`<div class="ux-check-row"><span class="ux-verdict ${escapeHTML(r.verdict)}">${r.verdict==='PASS'?'통과':r.verdict==='FAIL'?'불일치':'확인 필요'}</span><div><strong>${escapeHTML(types[r.check_type]||r.check_type||'검수')}</strong><small>${escapeHTML(r.scene_key||'전체 장면')} · ${escapeHTML(r.entity_key||'장면 공통')}</small></div></div>`).join('');
   }
   document.querySelectorAll('.media video,.media img').forEach(el=>el.style.objectFit='contain');
+  updateProductWorkspace();syncBackendWorkspace();
 }
 // 수정 버전 만들기와 같은 본문(ctx.revisionRequest: 유지할 요소 포함)으로 계획만 미리 본다. 상태는 바뀌지 않는다.
-async function previewRevision(){let body;try{body=ctx.revisionRequest();}catch(e){ctx.toast(e.message,'error');return;}const v=ctx.state.version;try{const plan=await ctx.api('POST',`/api/versions/${encodeURIComponent(v.version_id)}/revision-plans`,body);const affected=(plan.target_scene_keys||[]).join(', ')||'없음';const kept=plan.revision_request?.keep?.length||0;$('#ux-plan-info').textContent=`변경 계획: ${plan.kind||'CHANGE'} · 대상 장면 ${affected}${kept?` · 유지 요청 ${kept}개`:''}. 실행하면 새 버전이 생성됩니다.`;}catch(e){$('#ux-plan-info').textContent=`변경 계획을 확인하지 못했습니다: ${e.message}`;}}
-export function installUX(components){ctx=components;createLayout();syncUX();}
+async function previewRevision(){let body;try{body=ctx.revisionRequest();}catch(e){ctx.toast(e.message,'error');return;}const v=ctx.state.version;try{const plan=await ctx.api('POST',`/api/versions/${encodeURIComponent(v.version_id)}/revision-plans`,body);const affected=(plan.target_scene_keys||[]).join(', ')||'없음';const kept=plan.revision_request?.keep?.length||0;showPlan(plan);$('#ux-plan-info').textContent=`변경 계획: ${plan.kind||'CHANGE'} · 대상 장면 ${affected}${kept?` · 유지 요청 ${kept}개`:''}. 실행하면 새 버전이 생성됩니다.`;}catch(e){$('#ux-plan-info').textContent=`변경 계획을 확인하지 못했습니다: ${e.message}`;}}
+export function installUX(components){ctx=components;createLayout();setupProductWorkspace(components);initBackendWorkspace(components);syncUX();}
