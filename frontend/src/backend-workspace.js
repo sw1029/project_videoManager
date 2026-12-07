@@ -4,6 +4,7 @@ const el = (tag, cls, text) => {const n=document.createElement(tag);if(cls)n.cla
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let ctx, activeVersion='', refreshToken=0, lastPlan=null, naturalPlan=null, uploadedRefs=[];
 let trackRecords=[], overlayVideo=null, overlayListener=null, previousState='';
+let naturalPlanSequence=0;
 const api = (method,path,body) => ctx.api(method,path,body);
 const projectId = () => ctx?.state?.version?.project_id || ctx?.state?.project?.project_id;
 const versionId = () => ctx?.state?.version?.version_id;
@@ -125,7 +126,10 @@ export function syncBackendWorkspace(){
   if(save)save.disabled=!canEditDraft();
   if(vid!==activeVersion){
     activeVersion=vid;lastPlan=null;naturalPlan=null;trackRecords=[];
+    naturalPlanSequence++;
     const naturalApply=$('#integration-natural-apply');if(naturalApply)naturalApply.disabled=true;
+    note($('#integration-natural-result'),'');
+    note($('#integration-plan-output'),'먼저 수정할 객체와 속성을 지정하세요.');
     if(editor)editor.value=v?.ir?JSON.stringify({schema_version:v.ir.schema_version||1,
       entities:(v.ir.entities||[]).map(e=>({entity_key:e.entity_key,kind:e.kind,description:e.description,display_name:e.display_name})),
       scenes:(v.ir.scenes||[]).map(s=>({scene_key:s.scene_key,planned_start_ms:s.planned_start_ms,planned_end_ms:s.planned_end_ms,description:s.description,entity_keys:s.entity_keys,requirements:(s.requirements||[]).map(r=>({entity_key:r.entity_key,related_entity_key:r.related_entity_key,predicate:r.predicate,expected_value:r.expected_value}))}))
@@ -224,18 +228,25 @@ async function interpretNatural(){
   const request_text=$('#integration-natural-text')?.value.trim();if(!request_text)return ctx.toast('수정 내용을 입력하세요.','error');
   const id=versionId();if(!id)return ctx.toast('프로젝트를 먼저 여세요.','error');
   $('#integration-natural-apply').disabled=true;naturalPlan=null;
+  const requestSequence=++naturalPlanSequence;
+  const isCurrentRequest=()=>requestSequence===naturalPlanSequence && id===versionId();
   try{
     const options={request_text,entity_key:ctx.state.selectedEntity||null,scope:ctx.state.scope,scene_keys:ctx.state.scope==='SCENES'?[ctx.state.selectedScene]:[],keep:ctx.revisionRequestKeep?.()||[]};
     const plan=await api('POST','/api/versions/'+encodeURIComponent(id)+'/revision-plans',options);
+    if(!isCurrentRequest())return;
     naturalPlan=plan;showPlan(plan);
     note($('#integration-natural-result'),`해석 결과: ${plan.revision_request?.entity_key||'장면'}.${plan.revision_request?.predicate||'?'} → ${plan.revision_request?.new_value||'?'} · 수정 장면 ${(plan.target_scene_keys||[]).join(', ')}`);
     $('#integration-natural-apply').disabled=!plan.revision_request;
-  }catch(e){notifyError('자연어 요청 해석 실패',e);note($('#integration-natural-result'),e.message);}
+  }catch(e){
+    if(!isCurrentRequest())return;
+    notifyError('자연어 요청 해석 실패',e);note($('#integration-natural-result'),e.message);
+  }
 }
 async function applyNatural(){
-  if(!naturalPlan?.revision_request)return;
+  const plan=naturalPlan;
+  if(!plan?.revision_request || plan.version_id!==versionId())return;
   if(!confirm('표시된 조건으로 새 수정 버전을 생성하겠습니까?'))return;
-  await executeRevision(naturalPlan.revision_request);
+  await executeRevision(plan.revision_request,plan.version_id);
 }
 async function sceneEdit(apply){
   const val=$('#integration-scene-value')?.value.trim(),predicate=$('#integration-scene-predicate')?.value;
@@ -259,11 +270,10 @@ async function repairCondition(apply){
     keep:ctx.revisionRequestKeep?.()||[]};
   if(!apply)await previewPlan(body);else await executeRevision(body);
 }
-async function executeRevision(body){
-  if(!versionId())return;
+async function executeRevision(body,id=versionId()){
+  if(!id || id!==versionId())return;
   try{
-    const old=ctx.state.version;
-    const result=await api('POST','/api/versions/'+encodeURIComponent(old.version_id)+'/revisions',body);
+    const result=await api('POST','/api/versions/'+encodeURIComponent(id)+'/revisions',body);
     await ctx.openVersion(result.version_id);location.hash='#/generation';
     ctx.toast('수정 버전이 만들어졌습니다. 영상 생성 버튼으로 수정 영상을 생성하세요.');
   }catch(e){notifyError('수정 버전 생성 실패',e);}
